@@ -1,0 +1,19 @@
+{
+  "name": "पटरा किराया हिसाब",
+  "short_name": "पटरा हिसाब",
+  "description": "पटरा आवक-जावक और किराया हिसाब",
+  "lang": "hi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f0f4f8",
+  "theme_color": "#125b75",
+  "icons": [
+    {
+      "src": "./icons/patra.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

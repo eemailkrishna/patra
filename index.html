@@ -1,3 +1,401 @@
-<!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>पटरा किराया हिसाब</title><style>*{box-sizing:border-box}body{font:16px system-ui;background:#f0f4f8;color:#172b40;margin:0}main{max-width:900px;margin:auto;padding:18px}h1{font-size:27px}section{background:white;border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 2px 9px #1231}label{display:block;font-size:14px;margin-bottom:5px}input,select,button{font:inherit;padding:11px;border:1px solid #c5d0dc;border-radius:8px;width:100%}button{background:#125b75;color:white;border:0;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.metric{background:#eaf3f7;padding:14px;border-radius:10px}.metric b{display:block;font-size:24px;margin-top:5px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:10px 6px;border-bottom:1px solid #ddd;white-space:nowrap}.scroll{overflow:auto}small{color:#526577} .danger{background:#a33434;width:auto;padding:5px 9px}#error{color:#a33434}@media print{form,button,#error{display:none!important}body{background:white}section{box-shadow:none;break-inside:avoid}} .metric:nth-child(6){color:#087c61;font-weight:bold}</style><main><h1>पटरा किराया हिसाब</h1><p>तारीख के अनुसार आवक, जावक और दैनिक किराया</p><section class="grid"><div><label>प्रति पटरा प्रतिदिन रेट (₹)</label><input id="rate" type="number" min="0" step="0.01" value="0.80"></div><div><label>किस तारीख तक हिसाब</label><input id="until" type="date" value="2026-12-16"></div></section><section><h2>नई एंट्री</h2><form id="form" class="grid"><div><label>तारीख</label><input id="date" type="date" required></div><div><label>एंट्री का प्रकार</label><select id="type"><option value="out">पटरे गए</option><option value="in">पटरे आए</option></select></div><div><label>पटरों की संख्या</label><input id="qty" type="number" min="1" step="1" required></div><div><label>&nbsp;</label><button>एंट्री जोड़ें</button></div></form><p id="error"></p></section><section><h2>कुल हिसाब</h2><div class="grid" id="metrics"></div><p><small>पहले गए पटरे पहले वापस माने जाते हैं। दिन = वापसी की तारीख − जाने की तारीख। बाकी पटरों का किराया चुनी गई तारीख तक।</small></p></section><section><h2>एंट्री रजिस्टर</h2><div class="scroll"><table><thead><tr><th>तारीख</th><th>प्रकार</th><th>संख्या</th><th>हटाएं</th></tr></thead><tbody id="entries"></tbody></table></div></section><section><h2>वापस आए पटरों का किराया</h2><div class="scroll"><table><thead><tr><th>गए</th><th>आए / हिसाब तक</th><th>पटरे</th><th>दिन</th><th>स्थिति</th><th>किराया</th></tr></thead><tbody id="details"></tbody></table></div></section><section><h2>बाकी पटरों का किराया</h2><div class="scroll"><table><thead><tr><th>जाने की तारीख</th><th>हिसाब तक</th><th>पटरे</th><th>दिन</th><th>स्थिति</th><th>किराया</th></tr></thead><tbody id="pendingDetails"></tbody></table></div></section><section class="grid"><button onclick="window.print()">प्रिंट / PDF</button><button id="reset">नया हिसाब शुरू करें</button></section><small>डेटा इसी ब्राउज़र में सुरक्षित रहता है। उदाहरण की एंट्री पहले से मौजूद हैं।</small></main><script>
-    const $=id=>document.getElementById(id), seed=[{d:'2026-12-06',t:'out',q:18},{d:'2026-12-10',t:'out',q:132},{d:'2026-12-12',t:'out',q:20},{d:'2026-12-16',t:'in',q:110}];let rows=seed;try{let s=JSON.parse(localStorage.getItem('patra-v2'));if(s){rows=s.rows;$('rate').value=s.rate;$('until').value=s.until}}catch(e){}const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n), fmt=d=>d.split('-').reverse().join('-'), days=(a,b)=>(Date.parse(b)-Date.parse(a))/86400000;function calc(list,end){let batches=[],details=[],out=0,inc=0;for(let r of [...list].sort((a,b)=>a.d.localeCompare(b.d)||(a.t===b.t?0:a.t==='out'?-1:1))){if(end&&r.d>end)continue;if(r.t==='out'){out+=r.q;batches.push({d:r.d,q:r.q})}else{inc+=r.q;let n=r.q;for(let b of batches){let q=Math.min(n,b.q);if(q){details.push({a:b.d,b:r.d,q,n:days(b.d,r.d),returned:true});b.q-=q;n-=q}}if(n)throw Error('वापस आए पटरे उपलब्ध पटरों से अधिक हैं: '+fmt(r.d))}}if(end)for(let b of batches)if(b.q)details.push({a:b.d,b:end,q:b.q,n:days(b.d,end),returned:false});return {out,inc,details}}function render(){let rate=Number($('rate').value),end=$('until').value;try{if(!end||!Number.isFinite(rate)||rate<0||$('rate').value==='')throw Error('सही तारीख और रेट डालें');let c=calc(rows,end),paid=0,pending=0;for(let d of c.details){d.amount=d.q*d.n*rate;if(d.returned)paid+=d.amount;else pending+=d.amount}let metrics=[['कुल गए',c.out],['कुल आए',c.inc],['बाकी पटरे',c.out-c.inc],['आए पटरों का किराया',money(paid)],['बाकी पटरों का किराया',money(pending)],['कुल किराया',money(paid+pending)],['प्रतिदिन बढ़ता किराया',money((c.out-c.inc)*rate)]];$('metrics').innerHTML=metrics.map(([k,v])=>`<div class="metric">${k}<b>${v}</b></div>`).join('');const detailRow=d=>`<tr><td>${fmt(d.a)}</td><td>${fmt(d.b)}</td><td>${d.q}</td><td>${d.n}</td><td>${d.returned?'वापस':'बाकी'}</td><td>${money(d.amount)}</td></tr>`; $('details').innerHTML=c.details.filter(d=>d.returned).map(detailRow).join('')+`<tr><th>कुल</th><td></td><th>${c.inc}</th><td></td><td></td><th>${money(paid)}</th></tr>`; $('pendingDetails').innerHTML=c.details.filter(d=>!d.returned).map(detailRow).join('')+`<tr><th>कुल</th><td></td><th>${c.out-c.inc}</th><td></td><td></td><th>${money(pending)}</th></tr>`; $('entries').innerHTML=rows.map((r,i)=>`<tr><td>${fmt(r.d)}</td><td>${r.t==='out'?'गए':'आए'}</td><td>${r.q}</td><td><button class="danger" onclick="removeRow(${i})">हटाएं</button></td></tr>`).join('');$('error').textContent='';try{localStorage.setItem('patra-v2',JSON.stringify({rows,rate,until:end}))}catch(e){}}catch(e){$('error').textContent=e.message}}function removeRow(i){let next=rows.filter((_,j)=>i!==j);try{calc(next);rows=next;render()}catch(e){$('error').textContent=e.message}}$('form').onsubmit=e=>{e.preventDefault();let r={d:$('date').value,t:$('type').value,q:Number($('qty').value)};try{calc([...rows,r]);rows=[...rows,r];if(r.d>$('until').value)$('until').value=r.d;$('qty').value='';render()}catch(e){$('error').textContent=e.message}};$('rate').oninput=render;$('until').onchange=render;$('reset').onclick=()=>{if(confirm('सभी एंट्री हटाकर नया हिसाब शुरू करें?')){rows=[];render()}};$('date').value=$('until').value;render();</script></html>
-    
+<!doctype html>
+<html lang="hi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#125b75" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icons/patra.svg" />
+    <title>पटरा किराया हिसाब</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font: 16px system-ui;
+        background: #f0f4f8;
+        color: #172b40;
+        margin: 0;
+      }
+      main {
+        max-width: 900px;
+        margin: auto;
+        padding: 18px;
+      }
+      h1 {
+        font-size: 27px;
+      }
+      section {
+        background: white;
+        border-radius: 14px;
+        padding: 18px;
+        margin: 14px 0;
+        box-shadow: 0 2px 9px #1231;
+      }
+      label {
+        display: block;
+        font-size: 14px;
+        margin-bottom: 5px;
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        padding: 11px;
+        border: 1px solid #c5d0dc;
+        border-radius: 8px;
+        width: 100%;
+      }
+      button {
+        background: #125b75;
+        color: white;
+        border: 0;
+        cursor: pointer;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 12px;
+      }
+      .metric {
+        background: #eaf3f7;
+        padding: 14px;
+        border-radius: 10px;
+      }
+      .metric b {
+        display: block;
+        font-size: 24px;
+        margin-top: 5px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+      }
+      td,
+      th {
+        text-align: left;
+        padding: 10px 6px;
+        border-bottom: 1px solid #ddd;
+        white-space: nowrap;
+      }
+      .scroll {
+        overflow: auto;
+      }
+      small {
+        color: #526577;
+      }
+      .danger {
+        background: #a33434;
+        width: auto;
+        padding: 5px 9px;
+      }
+      #error {
+        color: #a33434;
+      }
+      @media print {
+        form,
+        button,
+        #error {
+          display: none !important;
+        }
+        body {
+          background: white;
+        }
+        section {
+          box-shadow: none;
+          break-inside: avoid;
+        }
+      }
+      .metric:nth-child(6) {
+        color: #087c61;
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>पटरा किराया हिसाब</h1>
+      <p>तारीख के अनुसार आवक, जावक और दैनिक किराया</p>
+      <section class="grid">
+        <div>
+          <label>प्रति पटरा प्रतिदिन रेट (₹)</label
+          ><input id="rate" type="number" min="0" step="0.01" value="0.80" />
+        </div>
+        <div>
+          <label>किस तारीख तक हिसाब</label
+          ><input id="until" type="date" value="2026-12-16" />
+        </div>
+      </section>
+      <section>
+        <h2>नई एंट्री</h2>
+        <form id="form" class="grid">
+          <div>
+            <label>तारीख</label><input id="date" type="date" required />
+          </div>
+          <div>
+            <label>एंट्री का प्रकार</label
+            ><select id="type">
+              <option value="out">पटरे गए</option>
+              <option value="in">पटरे आए</option>
+            </select>
+          </div>
+          <div>
+            <label>पटरों की संख्या</label
+            ><input id="qty" type="number" min="1" step="1" required />
+          </div>
+          <div><label>&nbsp;</label><button>एंट्री जोड़ें</button></div>
+        </form>
+        <p id="error"></p>
+      </section>
+      <section>
+        <h2>कुल हिसाब</h2>
+        <div class="grid" id="metrics"></div>
+        <p>
+          <small
+            >पहले गए पटरे पहले वापस माने जाते हैं। दिन = वापसी की तारीख − जाने
+            की तारीख। बाकी पटरों का किराया चुनी गई तारीख तक।</small
+          >
+        </p>
+      </section>
+      <section>
+        <h2>एंट्री रजिस्टर</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>तारीख</th>
+                <th>प्रकार</th>
+                <th>संख्या</th>
+                <th>हटाएं</th>
+              </tr>
+            </thead>
+            <tbody id="entries"></tbody>
+          </table>
+        </div>
+      </section>
+      <section>
+        <h2>वापस आए पटरों का किराया</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>गए</th>
+                <th>आए / हिसाब तक</th>
+                <th>पटरे</th>
+                <th>दिन</th>
+                <th>स्थिति</th>
+                <th>किराया</th>
+              </tr>
+            </thead>
+            <tbody id="details"></tbody>
+          </table>
+        </div>
+      </section>
+      <section>
+        <h2>बाकी पटरों का किराया</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>जाने की तारीख</th>
+                <th>हिसाब तक</th>
+                <th>पटरे</th>
+                <th>दिन</th>
+                <th>स्थिति</th>
+                <th>किराया</th>
+              </tr>
+            </thead>
+            <tbody id="pendingDetails"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="grid">
+        <button onclick="window.print()">प्रिंट / PDF</button
+        ><button id="reset">नया हिसाब शुरू करें</button>
+      </section>
+      <small
+        >डेटा इसी ब्राउज़र में सुरक्षित रहता है। उदाहरण की एंट्री पहले से मौजूद
+        हैं।</small
+      >
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        seed = [
+          { d: "2026-12-06", t: "out", q: 18 },
+          { d: "2026-12-10", t: "out", q: 132 },
+          { d: "2026-12-12", t: "out", q: 20 },
+          { d: "2026-12-16", t: "in", q: 110 },
+        ];
+      let rows = seed;
+      try {
+        let s = JSON.parse(localStorage.getItem("patra-v2"));
+        if (s) {
+          rows = s.rows;
+          $("rate").value = s.rate;
+          $("until").value = s.until;
+        }
+      } catch (e) {}
+      const money = (n) =>
+          new Intl.NumberFormat("en-IN", {
+            style: "currency",
+            currency: "INR",
+          }).format(n),
+        fmt = (d) => d.split("-").reverse().join("-"),
+        days = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400000;
+      function calc(list, end) {
+        let batches = [],
+          details = [],
+          out = 0,
+          inc = 0;
+        for (let r of [...list].sort(
+          (a, b) =>
+            a.d.localeCompare(b.d) ||
+            (a.t === b.t ? 0 : a.t === "out" ? -1 : 1),
+        )) {
+          if (end && r.d > end) continue;
+          if (r.t === "out") {
+            out += r.q;
+            batches.push({ d: r.d, q: r.q });
+          } else {
+            inc += r.q;
+            let n = r.q;
+            for (let b of batches) {
+              let q = Math.min(n, b.q);
+              if (q) {
+                details.push({
+                  a: b.d,
+                  b: r.d,
+                  q,
+                  n: days(b.d, r.d),
+                  returned: true,
+                });
+                b.q -= q;
+                n -= q;
+              }
+            }
+            if (n)
+              throw Error("वापस आए पटरे उपलब्ध पटरों से अधिक हैं: " + fmt(r.d));
+          }
+        }
+        if (end)
+          for (let b of batches)
+            if (b.q)
+              details.push({
+                a: b.d,
+                b: end,
+                q: b.q,
+                n: days(b.d, end),
+                returned: false,
+              });
+        return { out, inc, details };
+      }
+      function render() {
+        let rate = Number($("rate").value),
+          end = $("until").value;
+        try {
+          if (
+            !end ||
+            !Number.isFinite(rate) ||
+            rate < 0 ||
+            $("rate").value === ""
+          )
+            throw Error("सही तारीख और रेट डालें");
+          let c = calc(rows, end),
+            paid = 0,
+            pending = 0;
+          for (let d of c.details) {
+            d.amount = d.q * d.n * rate;
+            if (d.returned) paid += d.amount;
+            else pending += d.amount;
+          }
+          let metrics = [
+            ["कुल गए", c.out],
+            ["कुल आए", c.inc],
+            ["बाकी पटरे", c.out - c.inc],
+            ["आए पटरों का किराया", money(paid)],
+            ["बाकी पटरों का किराया", money(pending)],
+            ["कुल किराया", money(paid + pending)],
+            ["प्रतिदिन बढ़ता किराया", money((c.out - c.inc) * rate)],
+          ];
+          $("metrics").innerHTML = metrics
+            .map(([k, v]) => `<div class="metric">${k}<b>${v}</b></div>`)
+            .join("");
+          const detailRow = (d) =>
+            `<tr><td>${fmt(d.a)}</td><td>${fmt(d.b)}</td><td>${d.q}</td><td>${d.n}</td><td>${d.returned ? "वापस" : "बाकी"}</td><td>${money(d.amount)}</td></tr>`;
+          $("details").innerHTML =
+            c.details
+              .filter((d) => d.returned)
+              .map(detailRow)
+              .join("") +
+            `<tr><th>कुल</th><td></td><th>${c.inc}</th><td></td><td></td><th>${money(paid)}</th></tr>`;
+          $("pendingDetails").innerHTML =
+            c.details
+              .filter((d) => !d.returned)
+              .map(detailRow)
+              .join("") +
+            `<tr><th>कुल</th><td></td><th>${c.out - c.inc}</th><td></td><td></td><th>${money(pending)}</th></tr>`;
+          $("entries").innerHTML = rows
+            .map(
+              (r, i) =>
+                `<tr><td>${fmt(r.d)}</td><td>${r.t === "out" ? "गए" : "आए"}</td><td>${r.q}</td><td><button class="danger" onclick="removeRow(${i})">हटाएं</button></td></tr>`,
+            )
+            .join("");
+          $("error").textContent = "";
+          try {
+            localStorage.setItem(
+              "patra-v2",
+              JSON.stringify({ rows, rate, until: end }),
+            );
+          } catch (e) {}
+        } catch (e) {
+          $("error").textContent = e.message;
+        }
+      }
+      function removeRow(i) {
+        let next = rows.filter((_, j) => i !== j);
+        try {
+          calc(next);
+          rows = next;
+          render();
+        } catch (e) {
+          $("error").textContent = e.message;
+        }
+      }
+      $("form").onsubmit = (e) => {
+        e.preventDefault();
+        let r = {
+          d: $("date").value,
+          t: $("type").value,
+          q: Number($("qty").value),
+        };
+        try {
+          calc([...rows, r]);
+          rows = [...rows, r];
+          if (r.d > $("until").value) $("until").value = r.d;
+          $("qty").value = "";
+          render();
+        } catch (e) {
+          $("error").textContent = e.message;
+        }
+      };
+      $("rate").oninput = render;
+      $("until").onchange = render;
+      $("reset").onclick = () => {
+        if (confirm("सभी एंट्री हटाकर नया हिसाब शुरू करें?")) {
+          rows = [];
+          render();
+        }
+      };
+      $("date").value = $("until").value;
+      render();
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker
+          .register("./sw.js")
+          .catch((error) =>
+            console.error("Service worker registration failed:", error),
+          );
+      }
+    </script>
+  </body>
+</html>
